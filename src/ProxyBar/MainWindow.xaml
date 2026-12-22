@@ -1,0 +1,132 @@
+<Window x:Class="ProxyBar.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ProxyBar Taskbar"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Width="236"
+        Height="38"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <Window.Resources>
+        <Style x:Key="BarLatencyButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="#1E16A34A"/>
+            <Setter Property="BorderBrush" Value="#4416A34A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,2.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="pill"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="pill" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="pill" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="CapsuleBar"
+            CornerRadius="19"
+            Background="{DynamicResource CardBgBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1"
+            Cursor="Hand"
+            MouseLeftButtonUp="CapsuleBar_MouseLeftButtonUp"
+            MouseRightButtonUp="CapsuleBar_MouseRightButtonUp">
+
+        <Grid Margin="10,0,6,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Pure vector LED + zero-cost soft halo -->
+            <Grid Grid.Column="0" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center">
+                <Ellipse x:Name="StatusHalo" Width="15" Height="15" Fill="#22C55E" Opacity="0.22"/>
+                <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#22C55E"/>
+            </Grid>
+
+            <!-- Source Label + Region Badge (hidden automatically in Pure Latency / Minimal mode) -->
+            <StackPanel x:Name="TitleRegionPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                <TextBlock x:Name="BackendTitleText"
+                           Text="代理"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Margin="0,0,6,0"
+                           VerticalAlignment="Center"/>
+                <Border x:Name="RegionBadgeBorder"
+                        Background="{DynamicResource BadgeBgBrush}"
+                        CornerRadius="6"
+                        Padding="5,1.5"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="RegionBadgeText"
+                               Text="--"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI"
+                               FontSize="10"
+                               FontWeight="SemiBold"/>
+                </Border>
+            </StackPanel>
+
+            <!-- Clickable Latency Pill -->
+            <Button Grid.Column="2"
+                    x:Name="LatencyBtn"
+                    Style="{StaticResource BarLatencyButton}"
+                    Margin="0,0,4,0"
+                    VerticalAlignment="Center"
+                    ToolTip="点击立刻重新测速"
+                    Click="LatencyBtn_Click">
+                <TextBlock x:Name="LatencyText"
+                           Text="-- ms"
+                           Foreground="#15803D"
+                           FontFamily="Segoe UI Variable, Inter, Consolas"
+                           FontSize="11"
+                           FontWeight="SemiBold"/>
+            </Button>
+
+            <!-- Upward Flyout Chevron -->
+            <Button Grid.Column="3"
+                    x:Name="FlyoutBtn"
+                    Style="{StaticResource IconPillButton}"
+                    Width="22" Height="22"
+                    ToolTip="展开 / 收起面板"
+                    Click="FlyoutBtn_Click">
+                <Path Data="M 1,5 L 5,1 L 9,5"
+                      Stroke="{DynamicResource IconMutedBrush}"
+                      StrokeThickness="1.6"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round"
+                      Width="10" Height="6"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Path.RenderTransform>
+                        <RotateTransform x:Name="ChevronRotate" Angle="0"/>
+                    </Path.RenderTransform>
+                </Path>
+            </Button>
+        </Grid>
+    </Border>
+</Window>

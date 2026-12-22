@@ -1,0 +1,9 @@
+bin/
+obj/
+publish_single/
+dist/
+.vs/
+*.user
+*.suo
+*.pdb
+*.log
