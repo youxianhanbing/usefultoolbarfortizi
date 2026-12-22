@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
@@ -26,6 +27,10 @@ public sealed class TaskbarDocker
     private static readonly IntPtr HWND_TOP = IntPtr.Zero;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
+    private const uint SWP_HIDEWINDOW = 0x0080;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOZORDER = 0x0004;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -71,6 +76,7 @@ public sealed class TaskbarDocker
     private int _lastY = int.MinValue;
     private int _lastW = int.MinValue;
     private int _lastH = int.MinValue;
+    private bool _isBarHiddenForYield;
 
     public double GetDpiScale()
     {
@@ -90,6 +96,63 @@ public sealed class TaskbarDocker
         if (tray == IntPtr.Zero || !GetWindowRect(tray, out RECT tr) || tr.Width <= 0)
             return SystemParameters.PrimaryScreenWidth;
         return tr.Width / GetDpiScale();
+    }
+
+    /// <summary>
+    /// Measures the exact horizontal free gap (in DIPs) between the rightmost Windows 11 taskbar app icon
+    /// and the left edge of the System Tray (TrayNotifyWnd). Returns null if unavailable (e.g. non-Win11 shell).
+    /// Designed to be called on a background thread so UI never stalls.
+    /// </summary>
+    public double? MeasureRightFreeGapDip()
+    {
+        try
+        {
+            IntPtr tray = _dockedTrayHwnd != IntPtr.Zero ? _dockedTrayHwnd : FindWindow("Shell_TrayWnd", null);
+            if (tray == IntPtr.Zero || !IsWindow(tray)) return null;
+
+            IntPtr notify = FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null);
+            if (notify == IntPtr.Zero || !GetWindowRect(notify, out RECT notifyRect) || notifyRect.Left <= 0)
+                return null;
+
+            var root = AutomationElement.FromHandle(tray);
+            if (root == null) return null;
+
+            var cond = new OrCondition(
+                new PropertyCondition(AutomationElement.ClassNameProperty, "Taskbar.TaskListButtonAutomationPeer"),
+                new PropertyCondition(AutomationElement.ClassNameProperty, "Taskbar.OverflowButtonAutomationPeer"));
+
+            var buttons = root.FindAll(TreeScope.Descendants, cond);
+            if (buttons == null || buttons.Count == 0) return null;
+
+            double maxAppRightPx = 0;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                try
+                {
+                    var rect = buttons[i].Current.BoundingRectangle;
+                    if (!rect.IsEmpty && rect.Width > 0 && rect.Right < notifyRect.Left && rect.Right > maxAppRightPx)
+                        maxAppRightPx = rect.Right;
+                }
+                catch { }
+            }
+
+            if (maxAppRightPx <= 0) return null;
+            double scale = GetDpiScale();
+            double gapPx = notifyRect.Left - maxAppRightPx;
+            return Math.Max(0, gapPx / scale);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void SetYieldHidden(bool hidden)
+    {
+        if (_hwnd == IntPtr.Zero || _isBarHiddenForYield == hidden) return;
+        _isBarHiddenForYield = hidden;
+        uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | (hidden ? SWP_HIDEWINDOW : SWP_SHOWWINDOW);
+        SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, flags);
     }
 
     private static double DetectSmartLeftStartDip()
@@ -191,7 +254,7 @@ public sealed class TaskbarDocker
         int maxX = Math.Max(minX, trayRect.Width - wPx - (int)Math.Round(8 * scale));
         xPx = Math.Clamp(xPx, minX, maxX);
 
-        if (xPx != _lastX || yPx != _lastY || wPx != _lastW || hPx != _lastH)
+        if (!_isBarHiddenForYield && (xPx != _lastX || yPx != _lastY || wPx != _lastW || hPx != _lastH))
         {
             SetWindowPos(_hwnd, HWND_TOP, xPx, yPx, wPx, hPx, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             _lastX = xPx;

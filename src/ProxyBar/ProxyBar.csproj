@@ -10,7 +10,7 @@
     <RootNamespace>ProxyBar</RootNamespace>
     <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>梯子小控件 (ProxyBar)</Product>
     <Description>Windows 11 任务栏通用代理延迟与状态监控小控件（支持所有系统代理客户端与 Clash Verge 原生切节点）</Description>
   </PropertyGroup>

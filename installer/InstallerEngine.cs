@@ -20,7 +20,7 @@ public static class InstallerEngine
 {
     public const string AppId = "ProxyBar";
     public const string DisplayName = "梯子小控件";
-    public const string DisplayVersion = "1.0.0";
+    public const string DisplayVersion = "1.1.0";
     public const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProxyBar";
     public const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
 

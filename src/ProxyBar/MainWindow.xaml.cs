@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _dockRightItem;
     private Forms.ToolStripMenuItem? _dockLeftItem;
     private Forms.ToolStripMenuItem? _pureLatencyMenuItem;
+    private Forms.ToolStripMenuItem? _autoAvoidMenuItem;
+    private double? _lastRightFreeGapDip;
     private readonly Dictionary<string, Forms.ToolStripMenuItem> _themeMenuItems = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Forms.ToolStripMenuItem> _densityMenuItems = new(StringComparer.OrdinalIgnoreCase);
 
@@ -186,10 +188,10 @@ public partial class MainWindow : Window
         var densityMenu = new Forms.ToolStripMenuItem("胶囊尺寸");
         (string key, string label)[] densityChoices =
         {
-            ("Auto",     "自动适配屏幕（推荐 · 笔记本自动收窄）"),
+            ("Auto",     "自动适配屏幕与图标数量（推荐）"),
             ("Standard", "标准（名称 + 地区 + 延迟，236px）"),
             ("Compact",  "紧凑（地区 + 延迟，162px）"),
-            ("Minimal",  "极简（仅状态灯 + 延迟，112px）")
+            ("Minimal",  "超窄（仅状态灯 + 延迟，94px）")
         };
         foreach (var (key, label) in densityChoices)
         {
@@ -203,6 +205,21 @@ public partial class MainWindow : Window
             densityMenu.DropDownItems.Add(item);
         }
         menu.Items.Add(densityMenu);
+
+        // Auto-Avoid App Icons Collision Toggle
+        _autoAvoidMenuItem = new Forms.ToolStripMenuItem("图标过多时自动缩窄 / 让位（防遮挡软件图标）")
+        {
+            Checked = _settings.AutoAvoidAppIcons
+        };
+        _autoAvoidMenuItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            _settings.AutoAvoidAppIcons = !_settings.AutoAvoidAppIcons;
+            _autoAvoidMenuItem.Checked = _settings.AutoAvoidAppIcons;
+            SaveSettings();
+            if (!_settings.AutoAvoidAppIcons) _docker.SetYieldHidden(false);
+            ApplyResponsiveLayout(forceReposition: true);
+        });
+        menu.Items.Add(_autoAvoidMenuItem);
 
         // Dock Position Submenu
         var posMenu = new Forms.ToolStripMenuItem("任务栏贴靠位置");
@@ -302,31 +319,65 @@ public partial class MainWindow : Window
 
     private string ResolveEffectiveLayout()
     {
-        // Pure Latency Privacy Mode always uses the sleek 112px minimal pill (LED + Latency + Chevron only!)
-        if (_settings.HideSourceAndRegion) return "Minimal";
+        // Step 1: Determine desired layout before collision check
+        string desired;
+        if (_settings.HideSourceAndRegion)
+        {
+            desired = "Minimal";
+        }
+        else
+        {
+            string pref = string.IsNullOrWhiteSpace(_settings.BarDensity) ? "Auto" : _settings.BarDensity;
+            if (!string.Equals(pref, "Auto", StringComparison.OrdinalIgnoreCase))
+            {
+                desired = pref;
+            }
+            else
+            {
+                double tbWidthDip = _docker.GetTaskbarWidthDip();
+                desired = tbWidthDip < 1360 ? "Minimal" : (tbWidthDip < 1800 ? "Compact" : "Standard");
+            }
+        }
 
-        string pref = string.IsNullOrWhiteSpace(_settings.BarDensity) ? "Auto" : _settings.BarDensity;
-        if (!string.Equals(pref, "Auto", StringComparison.OrdinalIgnoreCase))
-            return pref;
+        // Step 2: Elastic auto-shrink & auto-yield on Right dock when opened apps expand toward the tray!
+        if (_settings.AutoAvoidAppIcons &&
+            !string.Equals(_settings.DockSide, "Left", StringComparison.OrdinalIgnoreCase) &&
+            _lastRightFreeGapDip.HasValue)
+        {
+            double avail = _lastRightFreeGapDip.Value - 16.0; // Keep 16px clean margin from rightmost app icon + tray
+            if (avail < 98) return "YieldHidden";
+            if (avail < 168) return "Minimal";
+            if (avail < 242 && string.Equals(desired, "Standard", StringComparison.OrdinalIgnoreCase))
+                return "Compact";
+        }
 
-        double tbWidthDip = _docker.GetTaskbarWidthDip();
-        if (tbWidthDip < 1360) return "Minimal";
-        if (tbWidthDip < 1800) return "Compact";
-        return "Standard";
+        return desired;
     }
 
     private void ApplyResponsiveLayout(bool forceReposition = false)
     {
         string effective = ResolveEffectiveLayout();
+
+        if (string.Equals(effective, "YieldHidden", StringComparison.OrdinalIgnoreCase))
+        {
+            _appliedEffectiveLayout = effective;
+            _docker.SetYieldHidden(true);
+            return;
+        }
+
+        _docker.SetYieldHidden(false);
+
         if (forceReposition || !string.Equals(effective, _appliedEffectiveLayout, StringComparison.OrdinalIgnoreCase))
         {
             _appliedEffectiveLayout = effective;
             if (string.Equals(effective, "Minimal", StringComparison.OrdinalIgnoreCase))
             {
-                _currentBarWidthDip = 112;
+                // Ultra-slim 94px micro pill: LED + Latency only (click pill body to expand Flyout!)
+                _currentBarWidthDip = 94;
                 _currentBarHeightDip = 32;
                 BackendTitleText.Visibility = Visibility.Collapsed;
                 RegionBadgeBorder.Visibility = Visibility.Collapsed;
+                FlyoutBtn.Visibility = Visibility.Collapsed;
                 CapsuleBar.CornerRadius = new CornerRadius(16);
                 LatencyText.FontSize = 10.5;
             }
@@ -336,6 +387,7 @@ public partial class MainWindow : Window
                 _currentBarHeightDip = 34;
                 BackendTitleText.Visibility = Visibility.Collapsed;
                 RegionBadgeBorder.Visibility = Visibility.Visible;
+                FlyoutBtn.Visibility = Visibility.Visible;
                 CapsuleBar.CornerRadius = new CornerRadius(17);
                 LatencyText.FontSize = 10.5;
             }
@@ -345,6 +397,7 @@ public partial class MainWindow : Window
                 _currentBarHeightDip = 38;
                 BackendTitleText.Visibility = Visibility.Visible;
                 RegionBadgeBorder.Visibility = Visibility.Visible;
+                FlyoutBtn.Visibility = Visibility.Visible;
                 CapsuleBar.CornerRadius = new CornerRadius(19);
                 LatencyText.FontSize = 11;
             }
@@ -441,6 +494,12 @@ public partial class MainWindow : Window
 
     private async Task TickRefreshAsync()
     {
+        // Background-thread scan of Win11 rightmost taskbar app icon (never blocks UI thread!)
+        if (_settings.AutoAvoidAppIcons && !string.Equals(_settings.DockSide, "Left", StringComparison.OrdinalIgnoreCase))
+        {
+            _lastRightFreeGapDip = await Task.Run(() => _docker.MeasureRightFreeGapDip());
+        }
+
         ApplyResponsiveLayout(forceReposition: false);
 
         bool themeChanged = false;
@@ -586,6 +645,11 @@ public partial class MainWindow : Window
 
         if (_docker.TryGetWidgetScreenRectDip(out var barRect, out var tbRect))
         {
+            // If bar is currently yield-hidden due to full taskbar, anchor Flyout cleanly near the right System Tray!
+            if (string.Equals(_appliedEffectiveLayout, "YieldHidden", StringComparison.OrdinalIgnoreCase) && tbRect != Rect.Empty)
+            {
+                barRect = new Rect(tbRect.Right - 340, tbRect.Top, 280, tbRect.Height);
+            }
             _flyout.ShowAnchoredAbove(barRect, tbRect);
             ChevronRotate.Angle = 180;
         }
@@ -627,6 +691,12 @@ public partial class MainWindow : Window
     private async void LatencyBtn_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
+        // In ultra-slim Minimal mode (chevron hidden), clicking the latency pill smoothly opens the Flyout panel!
+        if (FlyoutBtn.Visibility != Visibility.Visible)
+        {
+            ToggleFlyout();
+            return;
+        }
         LatencyBtn.IsEnabled = false;
         LatencyText.Text = "测速中";
         try

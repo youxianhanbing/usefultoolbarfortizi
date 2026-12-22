@@ -55,7 +55,14 @@ public static class SelfTester
             "PureLatencyPrivacyMode",
             $"proxyMs={privSnap.ProxyLatencyMs}, exitCode='{privSnap.ExitCountryCode}', nodes={privSnap.Nodes.Count}");
 
-        // 3. Network speed sampler
+        // 3. Win11 taskbar free-gap collision detection test
+        var docker = new TaskbarDocker();
+        var freeGap = docker.MeasureRightFreeGapDip();
+        Assert(!freeGap.HasValue || freeGap.Value >= 0,
+            "TaskbarRightFreeGapDetection",
+            freeGap.HasValue ? $"{freeGap.Value:0} DIP free between rightmost app icon and System Tray" : "Non-Win11 fallback");
+
+        // 4. Network speed sampler
         var sampler = new NetworkSpeedSampler();
         sampler.Sample();
         await Task.Delay(500);

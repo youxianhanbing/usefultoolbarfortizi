@@ -56,7 +56,8 @@ public sealed class WidgetSettings
     public int HorizontalOffsetDip { get; set; } = 0;
     public string Theme { get; set; } = "Auto";              // "Auto" | "Light" | "IceBlue" | "Mint" | "Dark"
     public string BarDensity { get; set; } = "Auto";         // "Auto" | "Standard" | "Compact" | "Minimal"
-    public bool HideSourceAndRegion { get; set; } = false;   // Pure Latency Privacy Mode: show ONLY latency, hide source & exit region
+    public bool HideSourceAndRegion { get; set; } = false;   // Pure Latency Privacy Mode
+    public bool AutoAvoidAppIcons { get; set; } = true;      // Auto-shrink & yield when taskbar icons expand into right space
 }
 
 public sealed class NetworkSpeedSampler

@@ -106,7 +106,7 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="梯子小控件 (ProxyBar)" Foreground="#F8FAFC" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="v1.0.0 · Windows 11 任务栏通用代理延迟与状态监控条" Foreground="#94A3B8" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="11.5" Margin="0,2,0,0"/>
+                        <TextBlock Text="v1.1.0 · 任务栏通用代理监控条（智能防遮挡软件图标 / 纯延迟模式）" Foreground="#94A3B8" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="11.5" Margin="0,2,0,0"/>
                     </StackPanel>
 
                     <Button Grid.Column="2" Content="✕" Width="28" Height="28" VerticalAlignment="Top" Style="{StaticResource SubtleBtn}" Padding="0" Click="CloseBtn_Click"/>
