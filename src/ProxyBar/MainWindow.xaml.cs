@@ -30,12 +30,18 @@ public partial class MainWindow : Window
 
     private WidgetSettings _settings = new();
     private ProxyService _proxyService = null!;
+    private readonly UpdateService _updateService = new();
     private readonly TaskbarDocker _docker = new();
     private FlyoutWindow _flyout = null!;
     private readonly DispatcherTimer _timer;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly SemaphoreSlim _updateCheckLock = new(1, 1);
     private readonly Queue<int> _latencyHistory = new();
     private ProxyStatusSnapshot _lastSnapshot = new();
+    private UpdateInfo? _latestUpdate;
+    private DateTime _lastUpdateCheckUtc = DateTime.MinValue;
+    private string _notifiedUpdateTag = "";
+    private bool _isUpdating;
 
     private Forms.NotifyIcon? _trayIcon;
     private Forms.ContextMenuStrip? _contextMenu;
@@ -43,6 +49,8 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _dockLeftItem;
     private Forms.ToolStripMenuItem? _pureLatencyMenuItem;
     private Forms.ToolStripMenuItem? _autoAvoidMenuItem;
+    private Forms.ToolStripMenuItem? _checkUpdateMenuItem;
+    private Forms.ToolStripMenuItem? _autoUpdateMenuItem;
     private double? _lastRightFreeGapDip;
     private readonly Dictionary<string, Forms.ToolStripMenuItem> _themeMenuItems = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Forms.ToolStripMenuItem> _densityMenuItems = new(StringComparer.OrdinalIgnoreCase);
@@ -80,6 +88,29 @@ public partial class MainWindow : Window
 
             await RefreshNowAsync(sampleSpeed: false, forceLatency: true, forceGeo: true, fetchClashNodes: true);
             _timer.Start();
+
+            if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--demo-update", StringComparison.OrdinalIgnoreCase)))
+            {
+                ApplyUpdateResult(new UpdateInfo
+                {
+                    CurrentVersion = UpdateService.CurrentVersionString,
+                    LatestTag = "v1.3.0",
+                    LatestVersion = "1.3.0",
+                    ReleaseTitle = "v1.3.0 梯子小控件",
+                    ReleaseSummary = "示例更新推送：支持自动检测新版本并一键覆盖升级",
+                    HtmlUrl = UpdateService.ReleasesPageUrl,
+                    InstallerDownloadUrl = UpdateService.ReleasesPageUrl,
+                    HasUpdate = true
+                }, manual: true);
+            }
+            else if (_settings.AutoCheckUpdates)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10));
+                    await Dispatcher.InvokeAsync(() => CheckForUpdatesAsync(manual: false));
+                });
+            }
 
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--flyout", StringComparison.OrdinalIgnoreCase)))
                 OpenFlyout();
@@ -130,6 +161,20 @@ public partial class MainWindow : Window
         {
             if (await _proxyService.SetClashModeAsync(mode))
                 await RefreshNowAsync(sampleSpeed: true, forceLatency: false, forceGeo: false, fetchClashNodes: true);
+        };
+        _flyout.UpdateInstallRequested += InstallLatestUpdateAsync;
+        _flyout.UpdateDetailsRequested += () =>
+        {
+            UpdateService.OpenUrl(_latestUpdate?.HtmlUrl ?? UpdateService.ReleasesPageUrl);
+        };
+        _flyout.UpdateDismissRequested += () =>
+        {
+            if (_latestUpdate != null && !string.IsNullOrWhiteSpace(_latestUpdate.LatestTag))
+            {
+                _settings.DismissedUpdateTag = _latestUpdate.LatestTag;
+                SaveSettings();
+            }
+            RefreshUpdateIndicators();
         };
         _flyout.FlyoutHidden += () =>
         {
@@ -257,10 +302,38 @@ public partial class MainWindow : Window
         menu.Items.Add(startupItem);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
+
+        // GitHub Release Auto-Update Push Controls
+        _checkUpdateMenuItem = new Forms.ToolStripMenuItem($"检查更新 (当前 v{UpdateService.CurrentVersionString})");
+        _checkUpdateMenuItem.Click += async (_, _) =>
+            await Dispatcher.InvokeAsync(() => CheckForUpdatesAsync(manual: true));
+        menu.Items.Add(_checkUpdateMenuItem);
+
+        _autoUpdateMenuItem = new Forms.ToolStripMenuItem("自动接收新版本推送")
+        {
+            Checked = _settings.AutoCheckUpdates
+        };
+        _autoUpdateMenuItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            _settings.AutoCheckUpdates = !_settings.AutoCheckUpdates;
+            _autoUpdateMenuItem.Checked = _settings.AutoCheckUpdates;
+            SaveSettings();
+        });
+        menu.Items.Add(_autoUpdateMenuItem);
+
+        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出梯子小控件", null, (_, _) => Dispatcher.Invoke(ExitWidget));
 
         _contextMenu = menu;
         _trayIcon.ContextMenuStrip = menu;
+        _trayIcon.BalloonTipClicked += (_, _) => Dispatcher.Invoke(() =>
+        {
+            if (_latestUpdate?.HasUpdate == true)
+            {
+                if (_flyout.IsVisible) _flyout.Activate();
+                else OpenFlyout();
+            }
+        });
         _trayIcon.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left)
@@ -515,6 +588,145 @@ public partial class MainWindow : Window
         }
 
         await RefreshNowAsync(sampleSpeed: _flyout.IsVisible, forceLatency: false, forceGeo: false, fetchClashNodes: false, forceUi: themeChanged);
+
+        // Background GitHub Release check every 6 hours (zero impact on idle CPU)
+        if (_settings.AutoCheckUpdates && (DateTime.UtcNow - _lastUpdateCheckUtc) >= TimeSpan.FromHours(6))
+        {
+            _ = CheckForUpdatesAsync(manual: false);
+        }
+    }
+
+    private bool IsCurrentUpdateDismissed()
+    {
+        return _latestUpdate != null &&
+               !string.IsNullOrWhiteSpace(_settings.DismissedUpdateTag) &&
+               string.Equals(_settings.DismissedUpdateTag, _latestUpdate.LatestTag, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RefreshUpdateIndicators()
+    {
+        bool showUpdate = _latestUpdate != null && _latestUpdate.HasUpdate && !IsCurrentUpdateDismissed();
+        UpdateBadgeDot.Visibility = showUpdate ? Visibility.Visible : Visibility.Collapsed;
+        _flyout.SetUpdateBanner(_latestUpdate, dismissed: IsCurrentUpdateDismissed());
+
+        if (_checkUpdateMenuItem != null)
+        {
+            _checkUpdateMenuItem.Text = (_latestUpdate != null && _latestUpdate.HasUpdate)
+                ? $"发现新版本 {_latestUpdate.LatestTag}（点击查看更新）"
+                : $"检查更新 (当前 v{UpdateService.CurrentVersionString})";
+        }
+
+        if (_flyout.IsVisible && _docker.TryGetWidgetScreenRectDip(out var barRect, out var tbRect))
+            _flyout.ShowAnchoredAbove(barRect, tbRect);
+    }
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (!await _updateCheckLock.WaitAsync(0)) return;
+        try
+        {
+            _lastUpdateCheckUtc = DateTime.UtcNow;
+            if (manual && _checkUpdateMenuItem != null)
+                _checkUpdateMenuItem.Text = "正在检查更新...";
+
+            int? proxyPort = (_lastSnapshot.CoreRunning && _lastSnapshot.ProxyPort > 0)
+                ? _lastSnapshot.ProxyPort
+                : (int?)null;
+
+            var info = await _updateService.CheckForUpdateAsync(proxyPort);
+            ApplyUpdateResult(info, manual);
+        }
+        finally
+        {
+            _updateCheckLock.Release();
+        }
+    }
+
+    private void ApplyUpdateResult(UpdateInfo info, bool manual)
+    {
+        if (!string.IsNullOrWhiteSpace(info.ErrorMessage))
+        {
+            RefreshUpdateIndicators();
+            if (manual)
+                _trayIcon?.ShowBalloonTip(4000, "检查更新失败", $"暂时无法连接 GitHub：{info.ErrorMessage}", Forms.ToolTipIcon.Warning);
+            return;
+        }
+
+        if (info.NoReleaseYet)
+        {
+            RefreshUpdateIndicators();
+            if (manual)
+                _trayIcon?.ShowBalloonTip(3500, "梯子小控件已是最新", $"当前版本 v{info.CurrentVersion}（仓库暂未发布新 Release）", Forms.ToolTipIcon.Info);
+            return;
+        }
+
+        _latestUpdate = info;
+
+        if (info.HasUpdate)
+        {
+            // If the user explicitly clicked "检查更新", un-dismiss so they can install right away
+            if (manual && IsCurrentUpdateDismissed())
+            {
+                _settings.DismissedUpdateTag = "";
+                SaveSettings();
+            }
+
+            RefreshUpdateIndicators();
+            ApplySnapshotToUi(_lastSnapshot, forceUi: true);
+
+            if (!IsCurrentUpdateDismissed() &&
+                (manual || !string.Equals(_notifiedUpdateTag, info.LatestTag, StringComparison.OrdinalIgnoreCase)))
+            {
+                _notifiedUpdateTag = info.LatestTag;
+                string body = string.IsNullOrWhiteSpace(info.ReleaseSummary)
+                    ? "点击通知展开更新面板，支持一键下载并无感覆盖升级。"
+                    : $"{info.ReleaseSummary}\n点击通知即可一键更新。";
+                _trayIcon?.ShowBalloonTip(7000, $"梯子小控件发现新版本 {info.LatestTag}", body, Forms.ToolTipIcon.Info);
+            }
+
+            if (manual && !_flyout.IsVisible)
+                OpenFlyout();
+        }
+        else
+        {
+            RefreshUpdateIndicators();
+            if (manual)
+                _trayIcon?.ShowBalloonTip(3500, "梯子小控件已是最新版本", $"当前已是最新版 v{info.CurrentVersion}（远程最新：{info.LatestTag}）", Forms.ToolTipIcon.Info);
+        }
+    }
+
+    private async Task InstallLatestUpdateAsync()
+    {
+        if (_isUpdating || _latestUpdate == null || !_latestUpdate.HasUpdate) return;
+        _isUpdating = true;
+        _flyout.SetUpdateBusyState("准备下载...", isBusy: true);
+
+        try
+        {
+            int? proxyPort = (_lastSnapshot.CoreRunning && _lastSnapshot.ProxyPort > 0)
+                ? _lastSnapshot.ProxyPort
+                : (int?)null;
+
+            var (ok, msg) = await _updateService.DownloadAndInstallUpdateAsync(
+                _latestUpdate,
+                proxyPort,
+                pct => Dispatcher.InvokeAsync(() => _flyout.SetUpdateBusyState($"下载中 {pct}%", isBusy: true)));
+
+            if (ok)
+            {
+                _flyout.SetUpdateBusyState("正在覆盖升级...", isBusy: true);
+                _trayIcon?.ShowBalloonTip(3000, "正在升级梯子小控件", $"已下载 {_latestUpdate.LatestTag}，即将自动重启完成更新。", Forms.ToolTipIcon.Info);
+            }
+            else
+            {
+                _flyout.SetUpdateBusyState("重试更新", isBusy: false);
+                _trayIcon?.ShowBalloonTip(5000, "自动更新未完成", msg, Forms.ToolTipIcon.Warning);
+            }
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
     }
 
     private async Task RefreshNowAsync(bool sampleSpeed, bool forceLatency, bool forceGeo, bool fetchClashNodes, bool forceUi = false)
@@ -583,7 +795,11 @@ public partial class MainWindow : Window
             ? $"{snap.ProxyLatencyMs} ms"
             : (!snap.CoreRunning ? "-- ms" : (!snap.SystemProxyEnabled ? "待机" : "超时"));
 
-        string barSig = $"{snap.BackendName}|{regionStr}|{latStr}|{ledHex}|{pal.CardBg}|{_settings.HideSourceAndRegion}";
+        string updateSuffix = (_latestUpdate != null && _latestUpdate.HasUpdate && !IsCurrentUpdateDismissed())
+            ? $" · 有新版本 {_latestUpdate.LatestTag}"
+            : "";
+
+        string barSig = $"{snap.BackendName}|{regionStr}|{latStr}|{ledHex}|{pal.CardBg}|{_settings.HideSourceAndRegion}|{updateSuffix}";
         if (forceUi || barSig != _lastBarRenderSig)
         {
             _lastBarRenderSig = barSig;
@@ -621,11 +837,11 @@ public partial class MainWindow : Window
                 _trayIcon.Text = tip.Length > 63 ? tip[..63] : tip;
             }
 
-            CapsuleBar.ToolTip = _settings.HideSourceAndRegion
+            CapsuleBar.ToolTip = (_settings.HideSourceAndRegion
                 ? $"当前延迟：{latStr}"
                 : (string.IsNullOrWhiteSpace(snap.ExitLocationLabel)
                     ? $"{snap.BackendName} · {latStr}"
-                    : $"{snap.BackendName} · {snap.ExitLocationLabel} · {latStr}");
+                    : $"{snap.BackendName} · {snap.ExitLocationLabel} · {latStr}")) + updateSuffix;
         }
 
         if (_flyout.IsVisible)

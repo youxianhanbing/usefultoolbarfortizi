@@ -13,6 +13,9 @@ public partial class FlyoutWindow : Window
     public event Action? PureLatencyToggleRequested;
     public event Func<string, string, Task>? ClashNodeSwitchRequested;
     public event Func<string, Task>? ClashModeSwitchRequested;
+    public event Func<Task>? UpdateInstallRequested;
+    public event Action? UpdateDetailsRequested;
+    public event Action? UpdateDismissRequested;
     public event Action? FlyoutHidden;
 
     private string _activeGroupName = "";
@@ -209,12 +212,46 @@ public partial class FlyoutWindow : Window
         LatencySparkline.Points = pts;
     }
 
+    public void SetUpdateBanner(UpdateInfo? info, bool dismissed)
+    {
+        if (info != null && info.HasUpdate && !dismissed)
+        {
+            UpdateBanner.Visibility = Visibility.Visible;
+            UpdateTitleText.Text = $"发现新版本 {info.LatestTag}";
+            UpdateSummaryText.Text = string.IsNullOrWhiteSpace(info.ReleaseSummary)
+                ? "支持一键自动下载并无感覆盖升级"
+                : info.ReleaseSummary;
+            UpdateNowBtn.IsEnabled = true;
+            UpdateNowBtnText.Text = string.IsNullOrWhiteSpace(info.InstallerDownloadUrl) ? "前往下载" : "一键更新";
+        }
+        else
+        {
+            UpdateBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    public void SetUpdateBusyState(string buttonText, bool isBusy)
+    {
+        UpdateNowBtnText.Text = buttonText;
+        UpdateNowBtn.IsEnabled = !isBusy;
+        UpdateDismissBtn.IsEnabled = !isBusy;
+    }
+
     private async void RefreshBtn_Click(object sender, RoutedEventArgs e)
     {
         RefreshBtn.IsEnabled = false;
         try { if (RefreshRequested != null) await RefreshRequested.Invoke(); }
         finally { RefreshBtn.IsEnabled = true; }
     }
+
+    private async void UpdateNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (UpdateInstallRequested != null) await UpdateInstallRequested.Invoke();
+    }
+
+    private void UpdateDetailsBtn_Click(object sender, RoutedEventArgs e) => UpdateDetailsRequested?.Invoke();
+
+    private void UpdateDismissBtn_Click(object sender, RoutedEventArgs e) => UpdateDismissRequested?.Invoke();
 
     private void PureLatencyBtn_Click(object sender, RoutedEventArgs e) => PureLatencyToggleRequested?.Invoke();
 

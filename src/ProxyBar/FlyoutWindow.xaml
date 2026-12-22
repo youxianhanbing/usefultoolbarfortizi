@@ -72,6 +72,78 @@
 
                 <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="2,0,2,10"/>
 
+                <!-- Optional New Version Update Banner (auto-shown when a newer GitHub Release is available) -->
+                <Border x:Name="UpdateBanner"
+                        Visibility="Collapsed"
+                        Background="#1A0EA5E9"
+                        BorderBrush="#550EA5E9"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10,8"
+                        Margin="0,0,0,9">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Grid.Column="0" Width="7" Height="7" Fill="#0EA5E9" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Grid.Column="1"
+                                       x:Name="UpdateTitleText"
+                                       Text="发现新版本"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="2"
+                                    x:Name="UpdateDismissBtn"
+                                    Style="{StaticResource IconPillButton}"
+                                    Width="20" Height="20"
+                                    ToolTip="忽略此版本提醒"
+                                    Click="UpdateDismissBtn_Click">
+                                <TextBlock Text="✕" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Button>
+                        </Grid>
+
+                        <TextBlock x:Name="UpdateSummaryText"
+                                   Text="点击一键自动下载并覆盖升级"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontFamily="Segoe UI Variable, Microsoft YaHei UI"
+                                   FontSize="10.5"
+                                   Margin="0,3,0,7"
+                                   TextWrapping="Wrap"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0"
+                                    x:Name="UpdateNowBtn"
+                                    Style="{StaticResource GlassButton}"
+                                    Background="#220EA5E9"
+                                    BorderBrush="#660EA5E9"
+                                    Foreground="#0284C7"
+                                    FontWeight="SemiBold"
+                                    Padding="8,4.5"
+                                    Click="UpdateNowBtn_Click">
+                                <TextBlock x:Name="UpdateNowBtnText" Text="一键更新" FontSize="11"/>
+                            </Button>
+                            <Button Grid.Column="2"
+                                    x:Name="UpdateDetailsBtn"
+                                    Style="{StaticResource GlassButton}"
+                                    Padding="9,4.5"
+                                    Click="UpdateDetailsBtn_Click">
+                                <TextBlock Text="详情" FontSize="11"/>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <!-- Dual Live Latency Cards -->
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>

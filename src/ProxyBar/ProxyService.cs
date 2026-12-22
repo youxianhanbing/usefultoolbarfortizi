@@ -58,6 +58,8 @@ public sealed class WidgetSettings
     public string BarDensity { get; set; } = "Auto";         // "Auto" | "Standard" | "Compact" | "Minimal"
     public bool HideSourceAndRegion { get; set; } = false;   // Pure Latency Privacy Mode
     public bool AutoAvoidAppIcons { get; set; } = true;      // Auto-shrink & yield when taskbar icons expand into right space
+    public bool AutoCheckUpdates { get; set; } = true;       // Periodically check GitHub Releases for new versions
+    public string DismissedUpdateTag { get; set; } = "";     // Tag dismissed by user (e.g. "v1.3.0") so we don't re-nag
 }
 
 public sealed class NetworkSpeedSampler

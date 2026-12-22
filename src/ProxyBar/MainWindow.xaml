@@ -61,10 +61,19 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Pure vector LED + zero-cost soft halo -->
+            <!-- Pure vector LED + zero-cost soft halo + optional new-version badge dot -->
             <Grid Grid.Column="0" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center">
                 <Ellipse x:Name="StatusHalo" Width="15" Height="15" Fill="#22C55E" Opacity="0.22"/>
                 <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#22C55E"/>
+                <Ellipse x:Name="UpdateBadgeDot"
+                         Width="6" Height="6"
+                         Fill="#0EA5E9"
+                         Stroke="#FFFFFF"
+                         StrokeThickness="1"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Top"
+                         Margin="0,-1,-1,0"
+                         Visibility="Collapsed"/>
             </Grid>
 
             <!-- Source Label + Region Badge (hidden automatically in Pure Latency / Minimal mode) -->

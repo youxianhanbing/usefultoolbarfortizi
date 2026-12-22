@@ -12,6 +12,7 @@ public partial class App : System.Windows.Application
 
         bool isUninstall = e.Args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase));
         bool isSilent = e.Args.Any(a => string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase));
+        bool isUpgrade = e.Args.Any(a => string.Equals(a, "--upgrade", StringComparison.OrdinalIgnoreCase));
         bool noLaunch = e.Args.Any(a => string.Equals(a, "--no-launch", StringComparison.OrdinalIgnoreCase));
 
         if (isUninstall)
@@ -35,12 +36,32 @@ public partial class App : System.Windows.Application
 
         if (isSilent)
         {
+            string installDir = InstallerEngine.DefaultInstallDir;
+            bool enableAutoStart = true;
+            bool createDesktop = true;
+
+            if (isUpgrade)
+            {
+                try
+                {
+                    using var uKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(InstallerEngine.UninstallRegPath, false);
+                    var existingDir = uKey?.GetValue("InstallLocation")?.ToString();
+                    if (!string.IsNullOrWhiteSpace(existingDir)) installDir = existingDir;
+
+                    using var rKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(InstallerEngine.RunRegPath, false);
+                    enableAutoStart = rKey?.GetValue(InstallerEngine.AppId) != null;
+
+                    createDesktop = System.IO.File.Exists(InstallerEngine.DesktopShortcutPath);
+                }
+                catch { }
+            }
+
             InstallerEngine.Install(new InstallOptions
             {
-                InstallDir = InstallerEngine.DefaultInstallDir,
-                CreateDesktopShortcut = true,
+                InstallDir = installDir,
+                CreateDesktopShortcut = createDesktop,
                 CreateStartMenuShortcut = true,
-                EnableAutoStart = true,
+                EnableAutoStart = enableAutoStart,
                 LaunchAfterInstall = !noLaunch
             });
             Shutdown(0);

@@ -19,7 +19,7 @@ public static class SelfTester
             else { failed++; Log($"[FAIL] {name}: {detail}"); }
         }
 
-        Log("=== ProxyBar (梯子小控件) v1.0.0 Universal Self-Test ===");
+        Log($"=== ProxyBar (梯子小控件) v{UpdateService.CurrentVersionString} Universal Self-Test ===");
 
         // 1. Standard mode test
         var settings = new WidgetSettings { HideSourceAndRegion = false };
@@ -62,7 +62,23 @@ public static class SelfTester
             "TaskbarRightFreeGapDetection",
             freeGap.HasValue ? $"{freeGap.Value:0} DIP free between rightmost app icon and System Tray" : "Non-Win11 fallback");
 
-        // 4. Network speed sampler
+        // 4. GitHub Release update checker & SemVer comparison test
+        bool semverOk = UpdateService.CompareVersions("v1.3.0", "1.2.0") > 0 &&
+                        UpdateService.CompareVersions("v1.2.0", "1.2.0") == 0 &&
+                        UpdateService.CompareVersions("v1.1.0", "1.2.0") < 0;
+        Assert(semverOk, "UpdateSemVerComparison", "v1.3.0 > 1.2.0 == v1.2.0 > v1.1.0");
+
+        var updater = new UpdateService();
+        var updateInfo = await updater.CheckForUpdateAsync(coreUp && port > 0 ? port : null);
+        Assert(string.IsNullOrWhiteSpace(updateInfo.ErrorMessage),
+            "GitHubReleaseUpdateCheck",
+            updateInfo.NoReleaseYet
+                ? $"Connected to {UpdateService.RepoOwner}/{UpdateService.RepoName} (no release published yet)"
+                : (string.IsNullOrWhiteSpace(updateInfo.ErrorMessage)
+                    ? $"latest={updateInfo.LatestTag}, current=v{updateInfo.CurrentVersion}, hasUpdate={updateInfo.HasUpdate}, hasInstaller={!string.IsNullOrWhiteSpace(updateInfo.InstallerDownloadUrl)}"
+                    : $"error={updateInfo.ErrorMessage}"));
+
+        // 5. Network speed sampler
         var sampler = new NetworkSpeedSampler();
         sampler.Sample();
         await Task.Delay(500);
