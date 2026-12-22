@@ -1,7 +1,7 @@
 <Window x:Class="ProxyBarSetup.SetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="梯子小控件 (ProxyBar) v1.2.0 安装程序"
+        Title="梯子小控件 (ProxyBar) v1.2.1 安装程序"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -106,7 +106,7 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="梯子小控件 (ProxyBar)" Foreground="#F8FAFC" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="v1.2.0 · 任务栏通用代理监控条（新版本推送一键升级 / 防遮挡图标 / 纯延迟模式）" Foreground="#94A3B8" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="11.5" Margin="0,2,0,0"/>
+                        <TextBlock Text="v1.2.1 · 任务栏通用代理监控条（零限流更新推送 / 防遮挡图标 / 纯延迟模式）" Foreground="#94A3B8" FontFamily="Segoe UI Variable, Inter, Microsoft YaHei UI" FontSize="11.5" Margin="0,2,0,0"/>
                     </StackPanel>
 
                     <Button Grid.Column="2" Content="✕" Width="28" Height="28" VerticalAlignment="Top" Style="{StaticResource SubtleBtn}" Padding="0" Click="CloseBtn_Click"/>

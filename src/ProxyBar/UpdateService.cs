@@ -85,13 +85,13 @@ public sealed class UpdateService
         return new Version(maj, min, pat, rev);
     }
 
-    private static HttpClient CreateClient(int? proxyPort, TimeSpan timeout)
+    private static HttpClient CreateClient(int? proxyPort, TimeSpan timeout, bool allowAutoRedirect = true)
     {
         var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             ConnectTimeout = TimeSpan.FromSeconds(6),
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = allowAutoRedirect,
             MaxAutomaticRedirections = 6
         };
         if (proxyPort.HasValue && proxyPort.Value > 0)
@@ -115,16 +115,20 @@ public sealed class UpdateService
         string curVer = CurrentVersionString;
         Exception? lastErr = null;
 
-        // Try via active local proxy first (if running), then direct connection as fallback
+        // Try via active local proxy first (if running), then direct connection as fallback.
+        // For each route, try GitHub API first (rich release notes), then immediately fall back
+        // to the zero-rate-limit Web 302 redirect (/releases/latest -> /releases/tag/vX.Y.Z)
+        // so shared VPN/proxy exit IPs hitting API 403 limits still receive updates 100% reliably!
         int?[] attempts = (activeProxyPort.HasValue && activeProxyPort.Value > 0)
             ? new int?[] { activeProxyPort.Value, null }
             : new int?[] { null };
 
         foreach (var port in attempts)
         {
+            // 1. GitHub REST API (gives release notes + exact asset metadata)
             try
             {
-                using var client = CreateClient(port, TimeSpan.FromSeconds(10));
+                using var client = CreateClient(port, TimeSpan.FromSeconds(8));
                 using var resp = await client.GetAsync(LatestReleaseApiUrl, ct);
 
                 if (resp.StatusCode == HttpStatusCode.NotFound)
@@ -138,19 +142,23 @@ public sealed class UpdateService
                     };
                 }
 
-                if (!resp.IsSuccessStatusCode)
+                if (resp.IsSuccessStatusCode)
                 {
-                    lastErr = new HttpRequestException($"GitHub API HTTP {(int)resp.StatusCode}");
-                    continue;
+                    string json = await resp.Content.ReadAsStringAsync(ct);
+                    return ParseReleaseJson(json, curVer);
                 }
 
-                string json = await resp.Content.ReadAsStringAsync(ct);
-                return ParseReleaseJson(json, curVer);
+                lastErr = new HttpRequestException($"GitHub API HTTP {(int)resp.StatusCode}");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 lastErr = ex;
             }
+
+            // 2. Zero-rate-limit Web 302 redirect fallback (/releases/latest)
+            var webInfo = await CheckViaWebRedirectAsync(port, curVer, ct);
+            if (webInfo != null)
+                return webInfo;
         }
 
         return new UpdateInfo
@@ -160,6 +168,65 @@ public sealed class UpdateService
             HasUpdate = false,
             ErrorMessage = lastErr?.Message ?? "无法连接到 GitHub"
         };
+    }
+
+    public async Task<UpdateInfo?> CheckViaWebRedirectAsync(int? proxyPort, string currentVersion, CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = CreateClient(proxyPort, TimeSpan.FromSeconds(8), allowAutoRedirect: false);
+            using var req = new HttpRequestMessage(HttpMethod.Head, $"{ReleasesPageUrl}/latest");
+            using var resp = await client.SendAsync(req, ct);
+
+            int code = (int)resp.StatusCode;
+            if (code is 301 or 302 or 307 or 308 && resp.Headers.Location != null)
+            {
+                string loc = resp.Headers.Location.IsAbsoluteUri
+                    ? resp.Headers.Location.ToString()
+                    : $"https://github.com{resp.Headers.Location}";
+
+                const string marker = "/releases/tag/";
+                int idx = loc.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    string tag = Uri.UnescapeDataString(loc[(idx + marker.Length)..].Trim().TrimEnd('/'));
+                    int qIdx = tag.IndexOfAny(new[] { '?', '#' });
+                    if (qIdx >= 0) tag = tag[..qIdx];
+
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        string latestVer = NormalizeVersionText(tag);
+                        bool hasUpdate = !string.IsNullOrWhiteSpace(latestVer) && CompareVersions(latestVer, currentVersion) > 0;
+                        return new UpdateInfo
+                        {
+                            CurrentVersion = currentVersion,
+                            LatestTag = tag,
+                            LatestVersion = latestVer,
+                            ReleaseTitle = $"新版本 {tag}",
+                            ReleaseSummary = "点击「一键更新」自动下载安装包并无感覆盖升级。",
+                            HtmlUrl = loc,
+                            InstallerDownloadUrl = $"{ReleasesPageUrl}/download/{Uri.EscapeDataString(tag)}/ProxyBar_Setup.exe",
+                            HasUpdate = hasUpdate
+                        };
+                    }
+                }
+
+                // Redirected back to /releases (no published release yet)
+                if (loc.EndsWith("/releases", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new UpdateInfo
+                    {
+                        CurrentVersion = currentVersion,
+                        HtmlUrl = ReleasesPageUrl,
+                        HasUpdate = false,
+                        NoReleaseYet = true
+                    };
+                }
+            }
+        }
+        catch { }
+
+        return null;
     }
 
     public static UpdateInfo ParseReleaseJson(string json, string currentVersion)

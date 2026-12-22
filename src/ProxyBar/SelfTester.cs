@@ -69,7 +69,8 @@ public static class SelfTester
         Assert(semverOk, "UpdateSemVerComparison", "v1.3.0 > 1.2.0 == v1.2.0 > v1.1.0");
 
         var updater = new UpdateService();
-        var updateInfo = await updater.CheckForUpdateAsync(coreUp && port > 0 ? port : null);
+        int? testProxyPort = coreUp && port > 0 ? port : null;
+        var updateInfo = await updater.CheckForUpdateAsync(testProxyPort);
         Assert(string.IsNullOrWhiteSpace(updateInfo.ErrorMessage),
             "GitHubReleaseUpdateCheck",
             updateInfo.NoReleaseYet
@@ -77,6 +78,13 @@ public static class SelfTester
                 : (string.IsNullOrWhiteSpace(updateInfo.ErrorMessage)
                     ? $"latest={updateInfo.LatestTag}, current=v{updateInfo.CurrentVersion}, hasUpdate={updateInfo.HasUpdate}, hasInstaller={!string.IsNullOrWhiteSpace(updateInfo.InstallerDownloadUrl)}"
                     : $"error={updateInfo.ErrorMessage}"));
+
+        var webFallback = await updater.CheckViaWebRedirectAsync(testProxyPort, UpdateService.CurrentVersionString);
+        Assert(webFallback != null && (webFallback.NoReleaseYet || !string.IsNullOrWhiteSpace(webFallback.LatestTag)),
+            "GitHubZeroRateLimitWebFallback",
+            webFallback != null
+                ? $"latest={webFallback.LatestTag}, dl={webFallback.InstallerDownloadUrl}"
+                : "null");
 
         // 5. Network speed sampler
         var sampler = new NetworkSpeedSampler();
