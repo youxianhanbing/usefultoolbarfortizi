@@ -22,7 +22,7 @@
 ## 安装与使用
 
 ### 方式一：直接下载安装（推荐）
-1. 前往 GitHub **Releases** 页面下载最新 `ProxyBar_Setup.exe`；
+1. 前往 [GitHub Releases](https://github.com/ICEyox/Proxy-Bar-V1.0/releases) 页面下载最新 `ProxyBar_Setup.exe`；
 2. 双击运行，勾选桌面快捷方式与开机自启，点击 **「立即安装」**（需 Windows 10/11 + [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)）；
 3. 安装完成后会自动贴靠在任务栏右侧托盘旁：
    - **左键点击胶囊**：向上展开/收起监控卡片
